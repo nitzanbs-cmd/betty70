@@ -248,7 +248,8 @@ $('again').onclick = () => {
 $('end').oncancel = e => e.preventDefault();
 
 /* ---------- online room ---------- */
-const link = () => location.origin + location.pathname + '#' + code;
+// Invitations always point to the public page, also when the game runs from this computer
+const link = () => 'https://nitzanbs-cmd.github.io/betty70/#' + code;
 function enterRoom(c, host) {
   code = c; isHost = host; mode = 'online'; G = null; online = false; people.forEach(m => m.clear());
   me.at = Date.now(); history.replaceState(null, '', '#' + c);
