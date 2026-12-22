@@ -8,6 +8,18 @@ const pic = (size, c) => `img/${size}/${pg(page(c))}.jpg${V}`;   // m = side by 
 const WIDTHS = [110, 140, 180, 230, 300, 390, 500, 650, 850];
 const cardImg = n => `<img src="img/c/230/${pg(n)}.jpg?v=3" srcset="${WIDTHS.map(w => `img/c/${w}/${pg(n)}.jpg?v=3 ${w}w`).join(', ')}" sizes="100px" alt="">`;
 const pairOf = c => c >> 1;
+// A picture that failed to load (weak reception, old page) is asked for again, then in another size
+addEventListener('error', e => {
+  const i = e.target;
+  if (!(i instanceof HTMLImageElement) || !i.isConnected) return;
+  const n = i.tries = (i.tries || 0) + 1, m = /img\/(?:c\/\d+|s|m|l)\/(\d\d)\.jpg/.exec(i.currentSrc || i.src);
+  if (!m || n > 8) return;
+  setTimeout(() => {
+    const wide = WIDE_PAGES.includes(+m[1]) && i.closest('.card');   // on the board these lie on their side
+    i.removeAttribute('srcset');
+    i.src = `img/${i.closest('.card') || !i.closest('dialog') ? (wide || n % 2 ? 'c/300' : 'c/390') : 'm'}/${m[1]}.jpg?r=${n}`;
+  }, Math.min(6000, 400 * n * n));
+}, true);
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('b70.' + k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem('b70.' + k, JSON.stringify(v)); } catch {} },
