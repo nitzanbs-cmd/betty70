@@ -4,7 +4,7 @@
 const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 
 function openRoom(code, me, on) {
-  const base = 'betty70-wonderland-k7x2/' + code + '/';
+  const base = 'betty70-wonderland-k7x2-v2/' + code + '/';
   const mine = base + 'p/' + me.id;
   const links = [];
   let last = null, closed = false;

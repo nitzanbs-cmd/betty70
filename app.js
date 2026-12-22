@@ -1,7 +1,9 @@
 {
 const $ = id => document.getElementById(id);
 const pg = n => String(n).padStart(2, '0');
-const small = c => `img/s/${pg(c + 1)}.jpg`, large = c => `img/l/${pg(c + 1)}.jpg`;
+const V = '?v=2';                                    // raise after replacing pictures
+const page = c => PAIRS[c >> 1].pages[c & 1];
+const pic = (size, c) => `img/${size}/${pg(page(c))}.jpg${V}`;   // s = board, m = side by side, l = zoom
 const pairOf = c => c >> 1;
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('b70.' + k)); } catch { return null; } },
@@ -13,7 +15,7 @@ const vars = p => `--c:${PAIRS[p].color};--i:${ink(PAIRS[p].color)}`;
 const badge = p => `<span class="bd"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[PAIRS[p].icon]}</svg></span>`;
 
 /* ---------- state ----------
- deck: card numbers 0-37 (page - 1); up: open board positions; found: [{p: pair, by: player id}] */
+ deck: card numbers 0-37 (pair * 2 + side); up: open board positions; found: [{p: pair, by: player id}] */
 let G = null, mode = 'local', net = null, code = '', isHost = false, online = false;
 let hideTimer = 0, seenFound = 0, shownEnd = false, lastMove = Date.now();
 const me = { id: store.get('id') || Math.random().toString(36).slice(2, 10), name: store.get('name') || '', at: Date.now() };
@@ -88,7 +90,7 @@ function tap(i) {
   if (!myTurn()) return;
   if (G.up.length === 2) { if (Date.now() - openedAt > 900) closeUp(); return; }
   if (G.up.includes(i)) return;
-  new Image().src = large(G.deck[i]);
+  new Image().src = pic('m', G.deck[i]);
   const up = [...G.up, i];
   if (up.length < 2) return commit({ up });
   openedAt = Date.now();
@@ -122,7 +124,7 @@ function layout() {
   });
 }
 function buildBoard() {
-  $('board').innerHTML = G.deck.map((c, i) => `<button class="card" id="c${i}" style="${vars(pairOf(c))}"><span class="in"><span class="bk"><img src="img/s/39.jpg" alt=""></span><span class="fc fr"><img src="${small(c)}" alt="">${badge(pairOf(c))}</span></span></button>`).join('');
+  $('board').innerHTML = G.deck.map((c, i) => `<button class="card" id="c${i}" style="${vars(pairOf(c))}"><span class="in"><span class="bk"><img src="img/s/39.jpg${V}" alt=""></span><span class="fc fr"><img src="${pic('s', c)}" alt="">${badge(pairOf(c))}</span></span></button>`).join('');
   [...$('board').children].forEach((e, i) => e.onclick = () => tap(i));
   layout();
 }
@@ -134,7 +136,7 @@ function draw() {
   G.deck.forEach((c, i) => {
     const e = $('c' + i), done = foundSet.has(pairOf(c)), up = done || G.up.includes(i);
     e.classList.toggle('up', up); e.classList.toggle('done', done);
-    e.setAttribute('aria-label', up ? `קלף ${i + 1}: ${PAIRS[pairOf(c)].title}` : `קלף ${i + 1}, סגור`);
+    e.setAttribute('aria-label', up ? `קלף ${i + 1}, תמונה ${page(c)}` : `קלף ${i + 1}, סגור`);
   });
   const here = new Set(present().map(([id]) => id));
   $('scores').replaceChildren(...G.players.map((p, k) => {
@@ -167,10 +169,9 @@ function openMatch(p, by, album) {
   shown = p; albumMode = !!album;
   const who = G && G.players.find(x => x.id === by);
   $('mwho').textContent = album ? `זוג ${G.found.findIndex(f => f.p === p) + 1} מתוך ${G.found.length}` : mode === 'solo' || !who ? 'מצאת זוג!' : mode === 'online' && by === me.id ? 'מצאת זוג!' : `זוג של ${who.name}`;
-  $('mtitle').textContent = PAIRS[p].title;
-  const two = [p * 2, p * 2 + 1], wide = two.map(c => WIDE_PAGES.includes(c + 1));
+  const two = [p * 2, p * 2 + 1], wide = two.map(c => WIDE_PAGES.includes(page(c)));
   $('mpics').className = wide.some(Boolean) ? 'mix' : '';
-  $('mpics').innerHTML = two.map((c, k) => `<button class="fr ${wide[k] ? 'wd' : ''}" style="${vars(p)}" data-c="${c}" aria-label="הגדלת תמונה ${k + 1}"><img src="${large(c)}" alt="${PAIRS[p].title}, תמונה ${k + 1}" ${wide[k] ? 'width="1500" height="943"' : 'width="943" height="1500"'}>${badge(p)}</button>`).join('');
+  $('mpics').innerHTML = two.map((c, k) => `<button class="fr ${wide[k] ? 'wd' : ''}" style="${vars(p)}" data-c="${c}" aria-label="הגדלת תמונה ${k + 1}"><img src="${pic('m', c)}" alt="תמונה ${k + 1} בזוג" ${wide[k] ? 'width="1760" height="1100"' : 'width="1100" height="1760"'}>${badge(p)}</button>`).join('');
   $('mpics').querySelectorAll('button').forEach(b => b.onclick = () => openZoom(+b.dataset.c));
   $('mprev').hidden = $('mnext').hidden = !album;
   $('mclose').textContent = album ? 'סיום' : 'ממשיכים';
@@ -182,7 +183,7 @@ $('mprev').onclick = () => step(-1); $('mnext').onclick = () => step(1);
 const afterMatch = () => { if (G && G.phase === 'end' && !$('end').open) finish(albumMode); };
 $('mclose').onclick = () => { $('match').close(); afterMatch(); };
 $('match').onclose = afterMatch;                  // Esc or the phone's back gesture
-function openZoom(c) { zoomed = c; const i = $('zimg'); i.className = ''; i.src = large(c); i.alt = PAIRS[pairOf(c)].title; if (!$('zoom').open) $('zoom').showModal(); }
+function openZoom(c) { zoomed = c; const i = $('zimg'); i.className = ''; i.src = pic('m', c); const big = new Image(); big.onload = () => { if (zoomed === c) i.src = big.src; }; big.src = pic('l', c); i.alt = 'תמונה מוגדלת'; if (!$('zoom').open) $('zoom').showModal(); }
 $('zflip').onclick = () => openZoom(zoomed ^ 1);
 $('zclose').onclick = () => $('zoom').close();
 $('zimg').onclick = e => e.target.classList.toggle('x');
