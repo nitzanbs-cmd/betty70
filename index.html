@@ -9,7 +9,7 @@
 <link rel="icon" href="img/c/110/01.jpg?v=3">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Suez+One&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -23,13 +23,19 @@
   </div>
   <div class="side">
     <h1>בטי בת 70</h1>
-    <p class="lead">משחק הזיכרון של המלכה מארץ הפלאות. בכל זוג שתי תמונות דומות, אבל לא זהות.</p>
+    <p class="lead">המשחקים של המלכה מארץ הפלאות. בכל זוג שתי תמונות דומות, אבל לא זהות.</p>
+
+    <fieldset class="sizes two" id="games">
+      <legend>במה משחקים?</legend>
+      <label><input type="radio" name="game" value="memory" id="g-mem" checked><span>זיכרון</span></label>
+      <label><input type="radio" name="game" value="mahjong" id="g-mj"><span>מאהג'ונג</span></label>
+    </fieldset>
 
     <fieldset class="modes">
       <legend>איך משחקים?</legend>
-      <label><input type="radio" name="mode" value="solo" id="m-solo"><span><b>לבד</b><i>כמה שפחות ניסיונות</i></span></label>
+      <label><input type="radio" name="mode" value="solo" id="m-solo"><span><b>לבד</b><i id="soloinfo">כמה שפחות ניסיונות</i></span></label>
       <label><input type="radio" name="mode" value="local" id="m-local" checked><span><b>יחד על מסך אחד</b><i>מעבירים את הטלפון</i></span></label>
-      <label><input type="radio" name="mode" value="online" id="m-online"><span><b>כל אחד בטלפון שלו</b><i>נכנסים עם קישור</i></span></label>
+      <label id="l-online"><input type="radio" name="mode" value="online" id="m-online"><span><b>כל אחד בטלפון שלו</b><i>נכנסים עם קישור</i></span></label>
     </fieldset>
 
     <div id="names" class="field"></div>
@@ -45,6 +51,15 @@
       <label><input type="radio" name="size" value="15" id="s15"><span>15</span></label>
       <label><input type="radio" name="size" value="19" id="s19"><span>כל ה־19</span></label>
     </fieldset>
+
+    <div id="mjopts" hidden>
+      <fieldset class="sizes two">
+        <legend>איזו ערימה?</legend>
+        <label><input type="radio" name="pile" value="10" id="p10" checked><span>קטנה, 10 זוגות</span></label>
+        <label><input type="radio" name="pile" value="19" id="p19"><span>גדולה, כל ה־19</span></label>
+      </fieldset>
+      <label class="easy"><input type="checkbox" id="easy"><span>מצב קל: לכל זוג מסגרת בצבע וסמל משלו</span></label>
+    </div>
 
     <button id="go" class="big">מתחילים</button>
     <form id="joinform" class="join" hidden>
@@ -75,12 +90,28 @@
 
 <main id="game" hidden>
   <header>
-    <div id="scores"></div>
+    <div id="scores" class="scores"></div>
     <button class="plain" data-exit>יציאה</button>
   </header>
   <p id="turn" role="status"></p>
   <div id="board"></div>
   <button id="skip" class="second" hidden>לדלג על התור</button>
+</main>
+
+<main id="mj" hidden>
+  <header>
+    <div id="mjs" class="scores"></div>
+    <button class="plain" data-exit>יציאה</button>
+  </header>
+  <p id="mjt" role="status"></p>
+  <div id="mjb"></div>
+  <aside>
+    <div id="mjv">
+      <button id="mjp" aria-label="הגדלת התמונה שנבחרה" hidden><img alt="התמונה שנבחרה"></button>
+      <p id="mjn">לוחצים על תמונה בהירה כדי לראות אותה כאן בגדול. אפשר לקחת רק תמונה שאין עליה אחרת ושצד אחד שלה פנוי.</p>
+    </div>
+    <button id="mjh" class="second">רמז</button>
+  </aside>
 </main>
 
 <dialog id="match">
@@ -103,10 +134,18 @@
   <div class="row"><button id="again" class="big">עוד משחק</button><button id="album" class="second">לראות את כל הזוגות</button><button class="plain" data-exit>יציאה</button></div>
 </dialog>
 
+<dialog id="mjend">
+  <img src="img/c/300/01.jpg?v=3" alt="">
+  <h2 id="mjw"></h2>
+  <ol id="mjr"></ol>
+  <div class="row"><button id="mja" class="big">עוד משחק</button><button class="plain" data-exit>יציאה</button></div>
+</dialog>
+
 <script src="vendor/mqtt.min.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="pairs.js?v=3"></script>
 <script src="net.js?v=3"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
+<script src="mahjong.js?v=1"></script>
 </body>
 </html>

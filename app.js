@@ -17,7 +17,7 @@ addEventListener('error', e => {
   setTimeout(() => {
     const wide = WIDE_PAGES.includes(+m[1]) && i.closest('.card');   // on the board these lie on their side
     i.removeAttribute('srcset');
-    i.src = `img/${i.closest('.card') || !i.closest('dialog') ? (wide || n % 2 ? 'c/300' : 'c/390') : 'm'}/${m[1]}.jpg?r=${n}`;
+    i.src = `img/${i.closest('.card') || !i.closest('dialog,#mjp') ? (wide || n % 2 ? 'c/300' : 'c/390') : 'm'}/${m[1]}.jpg?r=${n}`;
   }, Math.min(6000, 400 * n * n));
 }, true);
 const store = {
@@ -38,7 +38,7 @@ store.set('id', me.id);
 const people = [new Map(), new Map()];
 const present = () => { const m = new Map([...people[1], ...people[0]]); if (net) m.set(me.id, me); return [...m].sort((a, b) => a[1].at - b[1].at); };
 
-const show = id => ['home', 'lobby', 'game'].forEach(s => $(s).hidden = s !== id);
+const show = id => ['home', 'lobby', 'game', 'mj'].forEach(s => $(s).hidden = s !== id);
 const current = () => G && G.players[G.turn];
 const myTurn = () => G && G.phase === 'play' && (mode !== 'online' || current().id === me.id);
 
@@ -217,7 +217,7 @@ $('mprev').onclick = () => step(-1); $('mnext').onclick = () => step(1);
 const afterMatch = () => { if (G && G.phase === 'end' && !$('end').open) finish(albumMode); };
 $('mclose').onclick = () => { $('match').close(); afterMatch(); };
 $('match').onclose = afterMatch;                  // Esc or the phone's back gesture
-function openZoom(c) { zoomed = c; const i = $('zimg'); i.className = ''; i.src = pic('m', c); const big = new Image(); big.onload = () => { if (zoomed === c) i.src = big.src; }; big.src = pic('l', c); i.alt = 'תמונה מוגדלת'; if (!$('zoom').open) $('zoom').showModal(); }
+function openZoom(c, single) { zoomed = c; $('zflip').hidden = !!single; const i = $('zimg'); i.className = ''; i.src = pic('m', c); const big = new Image(); big.onload = () => { if (zoomed === c) i.src = big.src; }; big.src = pic('l', c); i.alt = 'תמונה מוגדלת'; if (!$('zoom').open) $('zoom').showModal(); }
 $('zflip').onclick = () => openZoom(zoomed ^ 1);
 $('zclose').onclick = () => $('zoom').close();
 $('zimg').onclick = e => e.target.classList.toggle('x');
@@ -288,7 +288,7 @@ $('copy').onclick = async () => {
 document.querySelectorAll('[data-exit]').forEach(b => b.onclick = () => {
   if (net) net.close();
   net = null; G = null; clearTimeout(hideTimer); store.set('room', null);
-  for (const d of ['match', 'zoom', 'end']) if ($(d).open) $(d).close();
+  for (const d of ['match', 'zoom', 'end', 'mjend']) if ($(d).open) $(d).close();
   history.replaceState(null, '', location.pathname); show('home'); setMode();
 });
 
@@ -302,16 +302,20 @@ function drawNames() {
   });
   if ($('addp')) $('addp').onclick = () => { names.push(''); drawNames(); $('n' + (names.length - 1)).focus(); };
 }
+const isMj = () => $('g-mj').checked;
 function setMode() {
+  const invited = /^#\d{4}$/.test(location.hash), mj = isMj();
+  if (mj && $('m-online').checked) $('m-local').checked = true;      // mahjong is played on one screen
   mode = document.querySelector('[name=mode]:checked').value;
-  const invited = /^#\d{4}$/.test(location.hash);
+  $('l-online').hidden = mj; $('mjopts').hidden = !mj; $('games').hidden = invited;
+  $('soloinfo').textContent = mj ? 'כמה שיותר מהר' : 'כמה שפחות ניסיונות';
   $('names').hidden = mode !== 'local'; $('myname').hidden = $('joinform').hidden = mode !== 'online';
   $('go').textContent = mode === 'online' ? 'פתיחת חדר חדש' : 'מתחילים';
-  $('sizes').hidden = $('go').hidden = mode === 'online' && invited;
+  $('go').hidden = mode === 'online' && invited; $('sizes').hidden = mj || $('go').hidden;
   if (invited) $('code').value = location.hash.slice(1);
   $('homemsg').textContent = '';
 }
-document.querySelectorAll('[name=mode]').forEach(r => r.onchange = setMode);
+document.querySelectorAll('[name=mode],[name=game]').forEach(r => r.onchange = setMode);
 const needName = () => {
   me.name = $('me').value.trim();
   if (!me.name) { $('homemsg').textContent = 'צריך לכתוב שם כדי שהחברים יזהו אותך.'; $('me').focus(); return true; }
@@ -321,6 +325,7 @@ $('go').onclick = () => {
   if (mode === 'online') { if (!needName()) enterRoom(String(1000 + Math.floor(Math.random() * 9000)), true); return; }
   const n = +document.querySelector('[name=size]:checked').value;
   if (mode === 'local') store.set('names', names);
+  if (isMj()) return B70.mahjong(mode === 'solo' ? ['אני'] : names.map((x, i) => x.trim() || `שחקן ${i + 1}`), +document.querySelector('[name=pile]:checked').value, $('easy').checked);
   G = null;
   apply(newGame(mode === 'solo' ? [{ id: 'me', name: 'אני' }] : names.map((x, i) => ({ id: 'p' + i, name: x.trim() || `שחקן ${i + 1}` })), n));
 };
@@ -331,11 +336,12 @@ $('joinform').onsubmit = e => {
   if (!needName()) enterRoom(c, false);
 };
 $('me').value = me.name; drawNames();
+window.B70 = { $, pairOf, page, shuffle, store, vars, badge, cardImg, pic, show, openMatch, openZoom };   // shared with mahjong.js
 if (/^#\d{4}$/.test(location.hash)) {
-  $('m-online').checked = true; setMode();
+  $('g-mem').checked = true; $('m-online').checked = true; setMode();
   const r = store.get('room');                      // a refresh returns straight to the game
   if (r && r.code === location.hash.slice(1) && Date.now() - r.t < 6 * 3600e3 && me.name) enterRoomAgain(r);
 } else setMode();
 function enterRoomAgain(r) { enterRoom(r.code, false); isHost = r.host; store.set('room', r); }
-addEventListener('hashchange', () => { if (!net && /^#\d{4}$/.test(location.hash)) { $('m-online').checked = true; setMode(); } });
+addEventListener('hashchange', () => { if (!net && /^#\d{4}$/.test(location.hash)) { $('g-mem').checked = true; $('m-online').checked = true; setMode(); } });
 }
