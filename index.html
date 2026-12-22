@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>בטי בת 70</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#4d0f27">
+<link rel="icon" href="img/s/01.jpg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Suez+One&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="home" class="screen">
+  <div class="hero">
+    <div class="portrait">
+      <img class="tuck t1" src="img/s/39.jpg" alt="">
+      <img class="tuck t2" src="img/s/39.jpg" alt="">
+      <img class="queen" src="img/l/01.jpg" alt="בטי מצוירת כמלכה עם כתר וגלימה">
+    </div>
+  </div>
+  <div class="side">
+    <h1>בטי בת 70</h1>
+    <p class="lead">משחק הזיכרון של המלכה מארץ הפלאות. בכל זוג שתי תמונות דומות, אבל לא זהות.</p>
+
+    <fieldset class="modes">
+      <legend>איך משחקים?</legend>
+      <label><input type="radio" name="mode" value="solo" id="m-solo"><span><b>לבד</b><i>כמה שפחות ניסיונות</i></span></label>
+      <label><input type="radio" name="mode" value="local" id="m-local" checked><span><b>יחד על מסך אחד</b><i>מעבירים את הטלפון</i></span></label>
+      <label><input type="radio" name="mode" value="online" id="m-online"><span><b>כל אחד בטלפון שלו</b><i>נכנסים עם קישור</i></span></label>
+    </fieldset>
+
+    <div id="names" class="field"></div>
+    <div id="myname" class="field" hidden>
+      <label for="me">איך קוראים לך?</label>
+      <input id="me" maxlength="16" autocomplete="given-name">
+    </div>
+
+    <fieldset class="sizes" id="sizes">
+      <legend>כמה זוגות?</legend>
+      <label><input type="radio" name="size" value="6" id="s6"><span>6</span></label>
+      <label><input type="radio" name="size" value="10" id="s10" checked><span>10</span></label>
+      <label><input type="radio" name="size" value="15" id="s15"><span>15</span></label>
+      <label><input type="radio" name="size" value="19" id="s19"><span>כל ה־19</span></label>
+    </fieldset>
+
+    <button id="go" class="big">מתחילים</button>
+    <form id="joinform" class="join" hidden>
+      <label for="code">קיבלת קוד?</label>
+      <div><input id="code" inputmode="numeric" maxlength="4" placeholder="4 ספרות" autocomplete="off"><button class="second">הצטרפות</button></div>
+    </form>
+    <p id="homemsg" class="msg" role="status"></p>
+  </div>
+</main>
+
+<main id="lobby" class="screen" hidden>
+  <div class="panel">
+    <h2>מחכים לחברים</h2>
+    <p>סורקים את הקוד עם מצלמת הטלפון, או נכנסים מהקישור.</p>
+    <div id="qr"></div>
+    <p class="code">קוד החדר: <b id="roomcode"></b></p>
+    <div class="row">
+      <a id="wa" class="btn second" target="_blank" rel="noopener">שליחה בוואטסאפ</a>
+      <button id="copy" class="second">העתקת הקישור</button>
+    </div>
+    <h3>מי כבר כאן</h3>
+    <ul id="who"></ul>
+    <p id="lobbymsg" class="msg" role="status"></p>
+    <button id="start" class="big">מתחילים</button>
+    <button class="plain" data-exit>חזרה</button>
+  </div>
+</main>
+
+<main id="game" hidden>
+  <header>
+    <div id="scores"></div>
+    <button class="plain" data-exit>יציאה</button>
+  </header>
+  <p id="turn" role="status"></p>
+  <div id="board"></div>
+  <button id="skip" class="second" hidden>לדלג על התור</button>
+</main>
+
+<dialog id="match">
+  <p class="kicker" id="mwho"></p>
+  <h2 id="mtitle"></h2>
+  <div id="mpics"></div>
+  <p class="hint">לחיצה על תמונה מגדילה אותה</p>
+  <div class="row"><button id="mprev" class="second" hidden>הקודם</button><button id="mclose" class="big">ממשיכים</button><button id="mnext" class="second" hidden>הבא</button></div>
+</dialog>
+
+<dialog id="zoom">
+  <div id="zbox"><img id="zimg" alt=""></div>
+  <div class="row"><button id="zflip" class="second">לתמונה השנייה</button><button id="zclose" class="big">סגירה</button></div>
+</dialog>
+
+<dialog id="end">
+  <img src="img/s/01.jpg" alt="">
+  <h2 id="ewho"></h2>
+  <ol id="etable"></ol>
+  <div class="row"><button id="again" class="big">עוד משחק</button><button id="album" class="second">לראות את כל הזוגות</button><button class="plain" data-exit>יציאה</button></div>
+</dialog>
+
+<script src="vendor/mqtt.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="pairs.js"></script>
+<script src="net.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

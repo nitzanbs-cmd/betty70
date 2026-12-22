@@ -1,0 +1,305 @@
+{
+const $ = id => document.getElementById(id);
+const pg = n => String(n).padStart(2, '0');
+const small = c => `img/s/${pg(c + 1)}.jpg`, large = c => `img/l/${pg(c + 1)}.jpg`;
+const pairOf = c => c >> 1;
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('b70.' + k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem('b70.' + k, JSON.stringify(v)); } catch {} },
+};
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const ink = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return r * .3 + g * .59 + b * .11 > 150 ? '#1c0a10' : '#fff'; };
+const vars = p => `--c:${PAIRS[p].color};--i:${ink(PAIRS[p].color)}`;
+const badge = p => `<span class="bd"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[PAIRS[p].icon]}</svg></span>`;
+
+/* ---------- state ----------
+ deck: card numbers 0-37 (page - 1); up: open board positions; found: [{p: pair, by: player id}] */
+let G = null, mode = 'local', net = null, code = '', isHost = false, online = false;
+let hideTimer = 0, seenFound = 0, shownEnd = false, lastMove = Date.now();
+const me = { id: store.get('id') || Math.random().toString(36).slice(2, 10), name: store.get('name') || '', at: Date.now() };
+store.set('id', me.id);
+const people = [new Map(), new Map()];
+const present = () => { const m = new Map([...people[1], ...people[0]]); if (net) m.set(me.id, me); return [...m].sort((a, b) => a[1].at - b[1].at); };
+
+const show = id => ['home', 'lobby', 'game'].forEach(s => $(s).hidden = s !== id);
+const current = () => G && G.players[G.turn];
+const myTurn = () => G && G.phase === 'play' && (mode !== 'online' || current().id === me.id);
+
+function newGame(players, n, prev) {
+  const pick = shuffle([...PAIRS.keys()]).slice(0, n);
+  return {
+    rev: Math.max(Date.now(), prev ? prev.rev + 1 : 0), by: me.id, game: (prev ? prev.game : 0) + 1, phase: 'play', n,
+    deck: shuffle(pick.flatMap(p => [p * 2, p * 2 + 1])),
+    players: players.map(p => ({ id: p.id, name: p.name, score: 0 })),
+    turn: prev ? prev.game % players.length : 0, up: [], found: [], moves: 0,
+  };
+}
+
+function valid(s) {
+  const int = (x, m) => Number.isInteger(x) && x >= 0 && x < m;
+  return s && Number.isFinite(s.rev) && ['lobby', 'play', 'end'].includes(s.phase) && int(s.n, 20) &&
+    (s.phase === 'lobby' || (Array.isArray(s.deck) && s.deck.length === s.n * 2 && new Set(s.deck).size === s.deck.length && s.deck.every(c => int(c, 38)) &&
+    Array.isArray(s.players) && s.players.length > 0 && s.players.length < 60 && int(s.turn, s.players.length) &&
+    Array.isArray(s.up) && s.up.length < 3 && s.up.every(i => int(i, s.deck.length)) &&
+    Array.isArray(s.found) && s.found.every(f => f && int(f.p, 19))));
+}
+
+function commit(patch) {
+  const s = { ...G, ...patch, rev: G.rev + 1, by: me.id };
+  if (mode === 'online' && s.players) {           // latecomers join at the end of the line
+    const have = new Set(s.players.map(p => p.id));
+    s.players = [...s.players, ...present().filter(([id]) => !have.has(id)).map(([id, p]) => ({ id, name: p.name, score: 0 }))];
+  }
+  if (net) net.send(s);
+  apply(s);
+}
+
+function apply(s) {
+  const fresh = !G || G.game !== s.game;
+  G = s; lastMove = Date.now();
+  if (s.phase === 'lobby') return drawLobby();
+  if (fresh) {
+    seenFound = s.found.length; shownEnd = false;
+    for (const d of ['match', 'zoom', 'end']) if ($(d).open) $(d).close();
+    show('game'); buildBoard();
+  }
+  draw();
+  clearTimeout(hideTimer);
+  if (s.up.length === 2 && myTurn()) hideTimer = setTimeout(closeUp, 2600);
+  if (s.found.length > seenFound) {
+    seenFound = s.found.length;
+    const f = s.found[s.found.length - 1], g = s.game;
+    setTimeout(() => { if (G && G.game === g) openMatch(f.p, f.by); }, 1000);
+  } else if (s.phase === 'end') finish();
+}
+
+function nextTurn() {
+  const here = new Set(present().map(([id]) => id)), n = G.players.length;
+  for (let k = 1; k <= n; k++) { const t = (G.turn + k) % n; if (mode !== 'online' || here.has(G.players[t].id)) return t; }
+  return (G.turn + 1) % n;
+}
+function closeUp() { clearTimeout(hideTimer); if (G && G.phase === 'play' && G.up.length === 2) commit({ up: [], turn: nextTurn() }); }
+
+let openedAt = 0;
+function tap(i) {
+  if (!G) return;
+  const p = pairOf(G.deck[i]), f = G.found.find(f => f.p === p);
+  if (f) return openMatch(p, f.by);
+  if (!myTurn()) return;
+  if (G.up.length === 2) { if (Date.now() - openedAt > 900) closeUp(); return; }
+  if (G.up.includes(i)) return;
+  new Image().src = large(G.deck[i]);
+  const up = [...G.up, i];
+  if (up.length < 2) return commit({ up });
+  openedAt = Date.now();
+  const moves = G.moves + 1;
+  if (pairOf(G.deck[up[0]]) !== p) return commit({ up, moves });
+  const found = [...G.found, { p, by: current().id }];
+  commit({
+    up: [], moves, found, phase: found.length === G.n ? 'end' : 'play',
+    players: G.players.map((x, k) => k === G.turn ? { ...x, score: x.score + 1 } : x),
+  });
+}
+
+/* ---------- board ---------- */
+let cols = 4, cardW = 80;
+function layout() {
+  if (!G || !G.deck || $('game').hidden) return;
+  const b = $('board'), W = b.clientWidth - 10, H = b.clientHeight - 10, n = G.deck.length, g = W < 500 ? 7 : 12;
+  let best = 0;
+  for (let c = 3; c <= Math.min(n, 13); c++) {
+    const r = Math.ceil(n / c), w = Math.min((W - g * (c - 1)) / c, (H - g * (r - 1)) / r / 1.592, 190);
+    if (w > best) { best = w; cols = c; }
+  }
+  if (best < 46) { cols = Math.max(3, Math.floor((W + g) / (60 + g))); best = (W - g * (cols - 1)) / cols; b.style.alignContent = 'start'; }
+  else b.style.alignContent = 'center';
+  cardW = Math.floor(best);
+  b.style.setProperty('--g', g + 'px'); b.style.setProperty('--w', cardW + 'px');
+  b.style.gridTemplateColumns = `repeat(${cols},${cardW}px)`;
+  const rows = Math.ceil(n / cols);
+  [...b.children].forEach((e, i) => {
+    e.style.transformOrigin = `${(i % cols) / Math.max(1, cols - 1) * 100}% ${Math.floor(i / cols) / Math.max(1, rows - 1) * 100}%`;
+  });
+}
+function buildBoard() {
+  $('board').innerHTML = G.deck.map((c, i) => `<button class="card" id="c${i}" style="${vars(pairOf(c))}"><span class="in"><span class="bk"><img src="img/s/39.jpg" alt=""></span><span class="fc fr"><img src="${small(c)}" alt="">${badge(pairOf(c))}</span></span></button>`).join('');
+  [...$('board').children].forEach((e, i) => e.onclick = () => tap(i));
+  layout();
+}
+function draw() {
+  const foundSet = new Set(G.found.map(f => f.p));
+  const [a, b] = G.up;
+  const near = G.up.length === 2 && Math.abs(a % cols - b % cols) < 2 && Math.abs(Math.floor(a / cols) - Math.floor(b / cols)) < 2;
+  $('board').style.setProperty('--k', near ? 1.12 : Math.min(1.9, Math.max(1.1, 105 / cardW)));
+  G.deck.forEach((c, i) => {
+    const e = $('c' + i), done = foundSet.has(pairOf(c)), up = done || G.up.includes(i);
+    e.classList.toggle('up', up); e.classList.toggle('done', done);
+    e.setAttribute('aria-label', up ? `קלף ${i + 1}: ${PAIRS[pairOf(c)].title}` : `קלף ${i + 1}, סגור`);
+  });
+  const here = new Set(present().map(([id]) => id));
+  $('scores').replaceChildren(...G.players.map((p, k) => {
+    const e = document.createElement('div'), t = document.createElement('span'), s = document.createElement('b');
+    e.className = 'pl' + (G.phase === 'play' && k === G.turn ? ' on' : '') + (mode === 'online' && !here.has(p.id) ? ' off' : '');
+    t.textContent = mode === 'solo' ? 'ניסיונות' : p.name; s.textContent = mode === 'solo' ? G.moves : p.score;
+    e.append(t, s); return e;
+  }));
+  const on = $('scores').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  const T = $('turn'), inGame = mode !== 'online' || G.players.some(p => p.id === me.id);
+  T.className = mode === 'online' && myTurn() ? 'mine' : '';
+  T.textContent = mode === 'online' && !online ? 'מתחברים מחדש…'
+    : mode === 'solo' ? (G.up.length === 2 ? 'לא הפעם' : `נמצאו ${G.found.length} מתוך ${G.n} זוגות`)
+    : !inGame ? 'נכנסת באמצע, מיד מצטרפים'
+    : G.up.length === 2 ? 'לא הפעם, התור עובר'
+    : mode === 'online' && myTurn() ? 'התור שלך' : `התור של ${current().name}`;
+  drawSkip();
+}
+function drawSkip() {
+  const away = G && !present().some(([id]) => id === current()?.id), idle = Date.now() - lastMove;
+  $('skip').hidden = !(mode === 'online' && G && G.phase === 'play' && online && !myTurn() && (away ? idle > 8000 : idle > 45000));
+}
+setInterval(() => { if (G && G.phase === 'play' && !$('game').hidden) { drawSkip(); } }, 2000);
+$('skip').onclick = () => { if (G && G.phase === 'play') commit({ up: [], turn: nextTurn() }); };
+new ResizeObserver(() => layout()).observe($('board'));
+
+/* ---------- a found pair, side by side ---------- */
+let shown = 0, albumMode = false, zoomed = 0;
+function openMatch(p, by, album) {
+  shown = p; albumMode = !!album;
+  const who = G && G.players.find(x => x.id === by);
+  $('mwho').textContent = album ? `זוג ${G.found.findIndex(f => f.p === p) + 1} מתוך ${G.found.length}` : mode === 'solo' || !who ? 'מצאת זוג!' : mode === 'online' && by === me.id ? 'מצאת זוג!' : `זוג של ${who.name}`;
+  $('mtitle').textContent = PAIRS[p].title;
+  const two = [p * 2, p * 2 + 1], wide = two.map(c => WIDE_PAGES.includes(c + 1));
+  $('mpics').className = wide.some(Boolean) ? 'mix' : '';
+  $('mpics').innerHTML = two.map((c, k) => `<button class="fr ${wide[k] ? 'wd' : ''}" style="${vars(p)}" data-c="${c}" aria-label="הגדלת תמונה ${k + 1}"><img src="${large(c)}" alt="${PAIRS[p].title}, תמונה ${k + 1}" ${wide[k] ? 'width="1500" height="943"' : 'width="943" height="1500"'}>${badge(p)}</button>`).join('');
+  $('mpics').querySelectorAll('button').forEach(b => b.onclick = () => openZoom(+b.dataset.c));
+  $('mprev').hidden = $('mnext').hidden = !album;
+  $('mclose').textContent = album ? 'סיום' : 'ממשיכים';
+  if (!$('match').open) $('match').showModal();
+  $('match').scrollTop = 0;
+}
+const step = d => { const L = G.found, k = L.findIndex(f => f.p === shown), f = L[(k + d + L.length) % L.length]; openMatch(f.p, f.by, true); };
+$('mprev').onclick = () => step(-1); $('mnext').onclick = () => step(1);
+const afterMatch = () => { if (G && G.phase === 'end' && !$('end').open) finish(albumMode); };
+$('mclose').onclick = () => { $('match').close(); afterMatch(); };
+$('match').onclose = afterMatch;                  // Esc or the phone's back gesture
+function openZoom(c) { zoomed = c; const i = $('zimg'); i.className = ''; i.src = large(c); i.alt = PAIRS[pairOf(c)].title; if (!$('zoom').open) $('zoom').showModal(); }
+$('zflip').onclick = () => openZoom(zoomed ^ 1);
+$('zclose').onclick = () => $('zoom').close();
+$('zimg').onclick = e => e.target.classList.toggle('x');
+
+/* ---------- end ---------- */
+function finish(again) {
+  if ((shownEnd && !again) || $('match').open) return;
+  shownEnd = true;
+  const rank = [...G.players].sort((a, b) => b.score - a.score), top = rank.filter(p => p.score === rank[0].score);
+  let best = '';
+  if (mode === 'solo') {
+    const k = 'best' + G.n, old = store.get(k);
+    if (!old || G.moves < old) store.set(k, G.moves);
+    best = old && old <= G.moves ? `השיא שלך: ${old}` : 'שיא חדש!';
+  }
+  $('ewho').textContent = mode === 'solo' ? `סיימת ב־${G.moves} ניסיונות` : top.length > 1 ? 'תיקו מלכותי!' : `הכתר עובר אל ${top[0].name}!`;
+  $('etable').replaceChildren(...(mode === 'solo' ? [[best, '']] : rank.map(p => [p.name, p.score === 1 ? 'זוג אחד' : `${p.score} זוגות`])).map(r => {
+    const li = document.createElement('li'); r.forEach(t => { const s = document.createElement('span'); s.textContent = t; li.append(s); }); return li;
+  }));
+  if (!$('end').open) $('end').showModal();
+}
+$('album').onclick = () => { $('end').close(); openMatch(G.found[0].p, G.found[0].by, true); };
+$('again').onclick = () => {
+  if (G.phase !== 'end') return;
+  const pl = mode === 'online' ? present().map(([id, p]) => ({ id, name: p.name })) : G.players;
+  const s = newGame(pl, G.n, G); if (net) net.send(s); apply(s);
+};
+$('end').oncancel = e => e.preventDefault();
+
+/* ---------- online room ---------- */
+const link = () => location.origin + location.pathname + '#' + code;
+function enterRoom(c, host) {
+  code = c; isHost = host; mode = 'online'; G = null; online = false; people.forEach(m => m.clear());
+  me.at = Date.now(); history.replaceState(null, '', '#' + c);
+  store.set('room', { code: c, host, t: Date.now() });
+  const n = +document.querySelector('[name=size]:checked').value;
+  net = openRoom(c, me, {
+    status(ok) { online = ok; if (G && G.phase !== 'lobby') draw(); else drawLobby(); },
+    person(b, id, p) { p ? people[b].set(id, p) : people[b].delete(id); refresh(); },
+    dropped(b) { people[b].clear(); refresh(); },
+    state(s) {
+      if (!valid(s) || (G && (s.rev < G.rev || (s.rev === G.rev && s.by <= G.by)))) return;
+      net.keep(s); apply(s);
+    },
+  });
+  const refresh = () => { if (G && G.phase !== 'lobby') draw(); else drawLobby(); };
+  if (host) { const s = { rev: Date.now(), by: me.id, game: 0, phase: 'lobby', n, host: me.id }; net.send(s); G = s; }
+  const q = qrcode(0, 'M'); q.addData(link()); q.make();
+  $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  $('roomcode').textContent = c;
+  $('wa').href = 'https://wa.me/?text=' + encodeURIComponent(`בואו לשחק איתי במשחק הזיכרון של בטי בת 70! ${link()}`);
+  show('lobby'); drawLobby();
+}
+function drawLobby() {
+  if ($('lobby').hidden) return;
+  const l = present();
+  $('who').replaceChildren(...l.map(([id, p]) => { const li = document.createElement('li'); li.textContent = p.name + (id === me.id ? ' (אני)' : ''); return li; }));
+  const hostHere = G && l.some(([id]) => id === G.host), can = isHost || (G && !hostHere);
+  $('start').hidden = !can; $('start').disabled = !online || !G || l.length < 2;
+  $('lobbymsg').textContent = !online ? 'מתחברים…' : !G ? 'מחפשים את החדר. אם זה נמשך, כדאי לבדוק את הקוד.' : can ? (l.length < 2 ? 'אפשר להתחיל כשמצטרף עוד מישהו.' : '') : 'מי שפתח את החדר מתחיל את המשחק.';
+}
+$('start').onclick = () => { const s = newGame(present().map(([id, p]) => ({ id, name: p.name })), G.n, G); net.send(s); apply(s); };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(link()); $('copy').textContent = 'הועתק'; } catch { $('copy').textContent = link(); }
+  setTimeout(() => $('copy').textContent = 'העתקת הקישור', 2500);
+};
+document.querySelectorAll('[data-exit]').forEach(b => b.onclick = () => {
+  if (net) net.close();
+  net = null; G = null; clearTimeout(hideTimer); store.set('room', null);
+  for (const d of ['match', 'zoom', 'end']) if ($(d).open) $(d).close();
+  history.replaceState(null, '', location.pathname); show('home'); setMode();
+});
+
+/* ---------- home ---------- */
+let names = store.get('names') || ['', ''];
+function drawNames() {
+  $('names').innerHTML = '<label>מי משחק?</label>' + names.map((_, i) => `<div class="nm"><input id="n${i}" maxlength="16" placeholder="שחקן ${i + 1}" aria-label="שם שחקן ${i + 1}"><button type="button" ${names.length < 3 ? 'hidden' : ''} aria-label="הסרת שחקן ${i + 1}">×</button></div>`).join('') + (names.length < 8 ? '<button type="button" class="plain" id="addp">עוד שחקן</button>' : '');
+  $('names').querySelectorAll('.nm').forEach((r, i) => {
+    r.children[0].value = names[i]; r.children[0].oninput = e => names[i] = e.target.value;
+    r.children[1].onclick = () => { names.splice(i, 1); drawNames(); };
+  });
+  if ($('addp')) $('addp').onclick = () => { names.push(''); drawNames(); $('n' + (names.length - 1)).focus(); };
+}
+function setMode() {
+  mode = document.querySelector('[name=mode]:checked').value;
+  const invited = /^#\d{4}$/.test(location.hash);
+  $('names').hidden = mode !== 'local'; $('myname').hidden = $('joinform').hidden = mode !== 'online';
+  $('go').textContent = mode === 'online' ? 'פתיחת חדר חדש' : 'מתחילים';
+  $('sizes').hidden = $('go').hidden = mode === 'online' && invited;
+  if (invited) $('code').value = location.hash.slice(1);
+  $('homemsg').textContent = '';
+}
+document.querySelectorAll('[name=mode]').forEach(r => r.onchange = setMode);
+const needName = () => {
+  me.name = $('me').value.trim();
+  if (!me.name) { $('homemsg').textContent = 'צריך לכתוב שם כדי שהחברים יזהו אותך.'; $('me').focus(); return true; }
+  store.set('name', me.name);
+};
+$('go').onclick = () => {
+  if (mode === 'online') { if (!needName()) enterRoom(String(1000 + Math.floor(Math.random() * 9000)), true); return; }
+  const n = +document.querySelector('[name=size]:checked').value;
+  if (mode === 'local') store.set('names', names);
+  G = null;
+  apply(newGame(mode === 'solo' ? [{ id: 'me', name: 'אני' }] : names.map((x, i) => ({ id: 'p' + i, name: x.trim() || `שחקן ${i + 1}` })), n));
+};
+$('joinform').onsubmit = e => {
+  e.preventDefault();
+  const c = $('code').value.trim();
+  if (!/^\d{4}$/.test(c)) { $('homemsg').textContent = 'הקוד הוא 4 ספרות.'; return; }
+  if (!needName()) enterRoom(c, false);
+};
+$('me').value = me.name; drawNames();
+if (/^#\d{4}$/.test(location.hash)) {
+  $('m-online').checked = true; setMode();
+  const r = store.get('room');                      // a refresh returns straight to the game
+  if (r && r.code === location.hash.slice(1) && Date.now() - r.t < 6 * 3600e3 && me.name) enterRoomAgain(r);
+} else setMode();
+function enterRoomAgain(r) { enterRoom(r.code, false); isHost = r.host; store.set('room', r); }
+addEventListener('hashchange', () => { if (!net && /^#\d{4}$/.test(location.hash)) { $('m-online').checked = true; setMode(); } });
+}
