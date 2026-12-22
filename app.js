@@ -3,7 +3,10 @@ const $ = id => document.getElementById(id);
 const pg = n => String(n).padStart(2, '0');
 const V = '?v=2';                                    // raise after replacing pictures
 const page = c => PAIRS[c >> 1].pages[c & 1];
-const pic = (size, c) => `img/${size}/${pg(page(c))}.jpg${V}`;   // s = board, m = side by side, l = zoom
+const pic = (size, c) => `img/${size}/${pg(page(c))}.jpg${V}`;   // m = side by side, l = zoom
+// Board cards: one ready-made file per size, so the browser never shrinks a big picture into a jagged one
+const WIDTHS = [110, 140, 180, 230, 300, 390, 500, 650, 850];
+const cardImg = n => `<img src="img/c/230/${pg(n)}.jpg?v=3" srcset="${WIDTHS.map(w => `img/c/${w}/${pg(n)}.jpg?v=3 ${w}w`).join(', ')}" sizes="100px" alt="">`;
 const pairOf = c => c >> 1;
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('b70.' + k)); } catch { return null; } },
@@ -104,7 +107,7 @@ function tap(i) {
 }
 
 /* ---------- board ---------- */
-let cols = 4, cardW = 80;
+let cols = 4, cardW = 80, bigW = 120;
 function layout() {
   if (!G || !G.deck || $('game').hidden) return;
   const b = $('board'), W = b.clientWidth - 10, H = b.clientHeight - 10, n = G.deck.length, g = W < 500 ? 7 : 12;
@@ -118,24 +121,43 @@ function layout() {
   cardW = Math.floor(best);
   b.style.setProperty('--g', g + 'px'); b.style.setProperty('--w', cardW + 'px');
   b.style.gridTemplateColumns = `repeat(${cols},${cardW}px)`;
-  const rows = Math.ceil(n / cols);
-  [...b.children].forEach((e, i) => {
-    e.style.transformOrigin = `${(i % cols) / Math.max(1, cols - 1) * 100}% ${Math.floor(i / cols) / Math.max(1, rows - 1) * 100}%`;
+  bigW = Math.round(Math.min(Math.max(cardW * 1.25, 150), cardW * 2.3, W * .46));
+  b.querySelectorAll('.bk img').forEach(e => e.sizes = cardW + 'px');
+  b.querySelectorAll('.fc img').forEach((e, i) => e.sizes = Math.round((G.found.some(f => f.p === pairOf(G.deck[i])) ? cardW : bigW) * .88) + 'px');
+  place();
+}
+// Open cards really grow (no CSS scaling, which blurs) and never cover each other
+function place() {
+  const E = [...$('board').children], h = w => w * 1.592;
+  if (!E.length) return;
+  const x0 = Math.min(...E.map(e => e.offsetLeft)), y0 = E[0].offsetTop;
+  const x1 = Math.max(...E.map(e => e.offsetLeft)) + cardW, y1 = E[E.length - 1].offsetTop + h(cardW);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const R = G.up.map(i => ({ i, x: clamp(E[i].offsetLeft + (cardW - bigW) / 2, x0, x1 - bigW), y: clamp(E[i].offsetTop + (h(cardW) - h(bigW)) / 2, y0, Math.max(y0, y1 - h(bigW))) }));
+  if (R.length === 2 && Math.abs(R[0].x - R[1].x) < bigW + 6 && Math.abs(R[0].y - R[1].y) < h(bigW) + 6) {
+    const [l, r] = E[R[0].i].offsetLeft <= E[R[1].i].offsetLeft ? R : [R[1], R[0]];
+    l.x = clamp((l.x + r.x) / 2 - bigW / 2 - 4, x0, x1 - 2 * bigW - 8); r.x = l.x + bigW + 8;
+  }
+  E.forEach((e, i) => {
+    const r = R.find(r => r.i === i), s = e.firstElementChild.style;
+    s.left = r ? r.x - e.offsetLeft + 'px' : '0'; s.top = r ? r.y - e.offsetTop + 'px' : '0';
+    s.width = r ? bigW + 'px' : '100%'; s.height = r ? h(bigW) + 'px' : '100%';
   });
 }
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
 function buildBoard() {
-  $('board').innerHTML = G.deck.map((c, i) => `<button class="card" id="c${i}" style="${vars(pairOf(c))}"><span class="in"><span class="bk"><img src="img/s/39.jpg${V}" alt=""></span><span class="fc fr"><img src="${pic('s', c)}" alt="">${badge(pairOf(c))}</span></span></button>`).join('');
+  $('board').innerHTML = G.deck.map((c, i) => `<button class="card" id="c${i}" style="${vars(pairOf(c))}"><span class="in"><span class="bk">${cardImg(39)}</span><span class="fc fr">${cardImg(page(c))}${badge(pairOf(c))}</span></span></button>`).join('');
   [...$('board').children].forEach((e, i) => e.onclick = () => tap(i));
   layout();
 }
 function draw() {
   const foundSet = new Set(G.found.map(f => f.p));
-  const [a, b] = G.up;
-  const near = G.up.length === 2 && Math.abs(a % cols - b % cols) < 2 && Math.abs(Math.floor(a / cols) - Math.floor(b / cols)) < 2;
-  $('board').style.setProperty('--k', near ? 1.12 : Math.min(1.9, Math.max(1.1, 105 / cardW)));
+  place();
   G.deck.forEach((c, i) => {
     const e = $('c' + i), done = foundSet.has(pairOf(c)), up = done || G.up.includes(i);
+    if (up !== e.classList.contains('up') && !calm.matches) e.firstElementChild.animate({ transform: ['scaleX(1)', 'scaleX(0)', 'scaleX(1)'] }, 300);
     e.classList.toggle('up', up); e.classList.toggle('done', done);
+    if (done) e.querySelector('.fc img').sizes = Math.round(cardW * .88) + 'px';
     e.setAttribute('aria-label', up ? `קלף ${i + 1}, תמונה ${page(c)}` : `קלף ${i + 1}, סגור`);
   });
   const here = new Set(present().map(([id]) => id));

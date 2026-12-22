@@ -67,14 +67,15 @@ legend,.field>label,.join>label{font-weight:700;padding:0;margin-bottom:8px;disp
 #board{flex:1;display:grid;gap:var(--g,8px);justify-content:center;align-content:center;overflow-y:auto;padding:4px;direction:ltr}
 #skip{align-self:center}
 
-.card{position:relative;padding:0;min-height:0;background:none;border-radius:8%/5%;width:var(--w);height:calc(var(--w)*1.592);perspective:800px;transition:transform .3s,opacity .4s;display:block}
-.card .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .45s}
-.card.up .in{transform:rotateY(180deg)}
-.card.up:not(.done){transform:scale(var(--k,1.1));z-index:5}
-.card.done{opacity:.42}
-.fc,.bk{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:7px;overflow:hidden;box-shadow:0 2px 6px #0006}
+.card{position:relative;padding:0;min-height:0;background:none;border-radius:8%/5%;width:var(--w);height:calc(var(--w)*1.592);transition:opacity .4s;display:block}
+/* face and size switch at the moment the card is edge-on */
+.card .in{position:absolute;left:0;top:0;width:100%;height:100%;transition:left 0s .15s,top 0s .15s,width 0s .15s,height 0s .15s}
+.card .fc,.card.up .bk{visibility:hidden}
+.card.up .fc{visibility:visible}
+.card.up:not(.done){z-index:5}
+.card.done{opacity:.62}
+.fc,.bk{position:absolute;inset:0;transition:visibility 0s .15s;border-radius:7px;overflow:hidden;box-shadow:0 2px 6px #0006}
 .bk img,.fc img{width:100%;height:100%;object-fit:cover;display:block}
-.fc{transform:rotateY(180deg)}
 .fr{background:var(--c);padding:6%;border-radius:8px;box-shadow:0 0 0 1.5px var(--paper),0 3px 9px #0006;overflow:visible}
 .fr>img{border-radius:4px}
 .bd{position:absolute;bottom:0;left:50%;translate:-50% 6%;width:34%;max-width:64px;aspect-ratio:1;border-radius:50%;background:var(--c);display:grid;place-items:center;border:1.5px solid var(--paper)}
